@@ -1,0 +1,933 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: MOTA - My Own Travel Agency API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: profiles
+    description: Traveler profile operations
+  - name: trips
+    description: Trip planning operations
+  - name: itineraries
+    description: AI-generated itinerary operations
+  - name: shared
+    description: Public shared itinerary operations
+  - name: openai
+    description: OpenAI AI operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /profiles/me:
+    get:
+      operationId: getMyProfile
+      tags: [profiles]
+      summary: Get current user's profile
+      responses:
+        "200":
+          description: Profile found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "404":
+          description: Profile not found
+    put:
+      operationId: upsertProfile
+      tags: [profiles]
+      summary: Create or update current user's profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertProfileBody"
+      responses:
+        "200":
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+
+  /profile/preferences:
+    get:
+      operationId: getMyProfilePreferences
+      tags: [profiles]
+      summary: Get current user's travel preferences profile (null if not set)
+      responses:
+        "200":
+          description: Travel preferences profile or null
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Profile"
+                  - type: "null"
+    put:
+      operationId: upsertMyProfilePreferences
+      tags: [profiles]
+      summary: Create or update current user's travel preferences profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertProfileBody"
+      responses:
+        "200":
+          description: Travel preferences profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+
+  /trips:
+    get:
+      operationId: listTrips
+      tags: [trips]
+      summary: List all trips for current user
+      responses:
+        "200":
+          description: Trips list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Trip"
+    post:
+      operationId: createTrip
+      tags: [trips]
+      summary: Create a new trip plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTripBody"
+      responses:
+        "201":
+          description: Trip created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+
+  /trips/{id}:
+    get:
+      operationId: getTrip
+      tags: [trips]
+      summary: Get a specific trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Trip found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+        "404":
+          description: Trip not found
+    put:
+      operationId: updateTrip
+      tags: [trips]
+      summary: Update a trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTripBody"
+      responses:
+        "200":
+          description: Trip updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+    delete:
+      operationId: deleteTrip
+      tags: [trips]
+      summary: Delete a trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Trip deleted
+
+  /trips/{id}/itineraries:
+    get:
+      operationId: listTripItineraries
+      tags: [itineraries]
+      summary: List all itinerary versions for a trip (newest first)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of itinerary versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Itinerary"
+        "404":
+          description: Trip not found
+
+  /trips/{id}/itinerary:
+    get:
+      operationId: getTripItinerary
+      tags: [itineraries]
+      summary: Get the AI-generated itinerary for a trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Itinerary found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Itinerary"
+        "404":
+          description: Itinerary not found yet
+
+  /trips/{id}/itineraries/{iid}:
+    delete:
+      operationId: deleteItinerary
+      tags: [itineraries]
+      summary: Delete a specific itinerary version (cannot be the most recent)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: iid
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: Cannot delete the most recent version
+        "404":
+          description: Itinerary not found
+
+  /trips/{id}/itineraries/{iid}/approve-days:
+    patch:
+      operationId: approveDays
+      tags: [itineraries]
+      summary: Save approved day numbers for an itinerary version
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: iid
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveDaysBody"
+      responses:
+        "200":
+          description: Approved days saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Itinerary"
+        "404":
+          description: Itinerary not found
+
+  /trips/{id}/itineraries/{iid}/rate:
+    patch:
+      operationId: rateItinerary
+      tags: [itineraries]
+      summary: Rate an itinerary version (thumbs up or down)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: iid
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RateItineraryBody"
+      responses:
+        "200":
+          description: Rating saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Itinerary"
+        "404":
+          description: Itinerary not found
+
+  /trips/{id}/generate:
+    post:
+      operationId: generateItinerary
+      tags: [itineraries]
+      summary: Trigger AI generation of the full itinerary for a trip (streaming SSE)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: SSE stream of itinerary generation
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /trips/{id}/share:
+    post:
+      operationId: shareTrip
+      tags: [trips]
+      summary: Enable sharing for a trip and get/create its share token
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Share token returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareTripResponse"
+        "404":
+          description: Trip not found
+    delete:
+      operationId: unshareTrip
+      tags: [trips]
+      summary: Disable sharing for a trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Sharing disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+        "404":
+          description: Trip not found
+
+  /trips/summary:
+    get:
+      operationId: getTripsSummary
+      tags: [trips]
+      summary: Dashboard summary — total trips, recent activity, status breakdown
+      responses:
+        "200":
+          description: Summary stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripsSummary"
+
+  /trips/{id}/stage-itineraries:
+    get:
+      operationId: listStageItineraries
+      tags: [itineraries]
+      summary: List all stage itineraries for a trip (stages mode only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of stage itineraries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StageItinerary"
+        "404":
+          description: Trip not found
+
+  /trips/{id}/stages/{stageIndex}/generate:
+    post:
+      operationId: generateStageItinerary
+      tags: [itineraries]
+      summary: Generate AI itinerary for a specific stage (SSE stream)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: stageIndex
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateStageItineraryBody"
+      responses:
+        "200":
+          description: SSE stream of stage itinerary generation
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Stage is approved — unapprove first
+
+  /trips/{id}/stages/{stageIndex}/approve:
+    patch:
+      operationId: approveStage
+      tags: [itineraries]
+      summary: Toggle approval of a stage itinerary
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: stageIndex
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Stage approval updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StageItinerary"
+        "404":
+          description: Stage itinerary not found
+
+  /shared/{token}:
+    get:
+      operationId: getSharedTrip
+      tags: [shared]
+      summary: Get a publicly shared trip and its itinerary by share token (no auth required)
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Shared trip view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedTripView"
+        "404":
+          description: Not found or sharing disabled
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    Profile:
+      type: object
+      properties:
+        id:
+          type: integer
+        clerkUserId:
+          type: string
+        fullName:
+          type: string
+        email:
+          type: string
+        createdAt:
+          type: string
+        travelerRelationship:
+          type: string
+          nullable: true
+        numTravelers:
+          type: integer
+          nullable: true
+        interests:
+          type: string
+          nullable: true
+        transportModes:
+          type: string
+          nullable: true
+        ownVehicle:
+          type: string
+          nullable: true
+        accommodationType:
+          type: string
+          nullable: true
+        accommodationRequirements:
+          type: string
+          nullable: true
+        restaurantPreferences:
+          type: string
+          nullable: true
+        travelWithPets:
+          type: boolean
+          nullable: true
+        petSpecies:
+          type: string
+          nullable: true
+        petCount:
+          type: integer
+          nullable: true
+        petWeight:
+          type: string
+          nullable: true
+        petOtherDetails:
+          type: string
+          nullable: true
+        travelerDetails:
+          type: string
+          nullable: true
+        otherConsiderations:
+          type: string
+          nullable: true
+      required:
+        - id
+        - clerkUserId
+
+    UpsertProfileBody:
+      type: object
+      properties:
+        fullName:
+          type: string
+        email:
+          type: string
+        travelerRelationship:
+          type: string
+          nullable: true
+        numTravelers:
+          type: integer
+          nullable: true
+        interests:
+          type: string
+          nullable: true
+        transportModes:
+          type: string
+          nullable: true
+        ownVehicle:
+          type: string
+          nullable: true
+        accommodationType:
+          type: string
+          nullable: true
+        accommodationRequirements:
+          type: string
+          nullable: true
+        restaurantPreferences:
+          type: string
+          nullable: true
+        travelWithPets:
+          type: boolean
+          nullable: true
+        petSpecies:
+          type: string
+          nullable: true
+        petCount:
+          type: integer
+          nullable: true
+        petWeight:
+          type: string
+          nullable: true
+        petOtherDetails:
+          type: string
+          nullable: true
+        travelerDetails:
+          type: string
+          nullable: true
+        otherConsiderations:
+          type: string
+          nullable: true
+
+    Trip:
+      type: object
+      properties:
+        id:
+          type: integer
+        clerkUserId:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+          enum: [draft, generating, ready]
+        destinations:
+          type: string
+        departureLocation:
+          type: string
+          nullable: true
+        departureTime:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          nullable: true
+        endDate:
+          type: string
+          nullable: true
+        numDays:
+          type: integer
+          nullable: true
+        numTravelers:
+          type: integer
+        travelerRelationship:
+          type: string
+          nullable: true
+        budgetPerPerson:
+          type: number
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+        interests:
+          type: string
+          nullable: true
+        transportModes:
+          type: string
+          nullable: true
+        ownVehicle:
+          type: string
+          nullable: true
+        accommodationType:
+          type: string
+          nullable: true
+        specificAccommodation:
+          type: string
+          nullable: true
+        accommodationLocationPrefs:
+          type: string
+          nullable: true
+        accommodationRequirements:
+          type: string
+          nullable: true
+        restaurantPreferences:
+          type: string
+          nullable: true
+        travelerDetails:
+          type: string
+          nullable: true
+        travelWithPets:
+          type: boolean
+        petsDetails:
+          type: string
+          nullable: true
+        mustSeeLocations:
+          type: string
+          nullable: true
+        stages:
+          type: string
+          nullable: true
+        shareToken:
+          type: string
+          nullable: true
+        isShared:
+          type: boolean
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - clerkUserId
+        - title
+        - status
+        - destinations
+        - numTravelers
+        - travelWithPets
+        - isShared
+        - createdAt
+        - updatedAt
+
+    CreateTripBody:
+      type: object
+      properties:
+        title:
+          type: string
+        destinations:
+          type: string
+        departureLocation:
+          type: string
+          nullable: true
+        departureTime:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          nullable: true
+        endDate:
+          type: string
+          nullable: true
+        numDays:
+          type: integer
+          nullable: true
+        numTravelers:
+          type: integer
+        travelerRelationship:
+          type: string
+          nullable: true
+        budgetPerPerson:
+          type: number
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+        interests:
+          type: string
+          nullable: true
+        transportModes:
+          type: string
+          nullable: true
+        ownVehicle:
+          type: string
+          nullable: true
+        accommodationType:
+          type: string
+          nullable: true
+        specificAccommodation:
+          type: string
+          nullable: true
+        accommodationLocationPrefs:
+          type: string
+          nullable: true
+        accommodationRequirements:
+          type: string
+          nullable: true
+        restaurantPreferences:
+          type: string
+          nullable: true
+        travelerDetails:
+          type: string
+          nullable: true
+        travelWithPets:
+          type: boolean
+          nullable: true
+        petsDetails:
+          type: string
+          nullable: true
+        mustSeeLocations:
+          type: string
+          nullable: true
+        stages:
+          type: string
+          nullable: true
+      required:
+        - title
+        - destinations
+        - numTravelers
+
+    ShareTripResponse:
+      type: object
+      properties:
+        shareToken:
+          type: string
+        shareUrl:
+          type: string
+        isShared:
+          type: boolean
+      required:
+        - shareToken
+        - shareUrl
+        - isShared
+
+    SharedTripView:
+      type: object
+      properties:
+        trip:
+          $ref: "#/components/schemas/Trip"
+        itinerary:
+          $ref: "#/components/schemas/Itinerary"
+      required:
+        - trip
+
+    RateItineraryBody:
+      type: object
+      properties:
+        rating:
+          type: string
+          enum: [up, down]
+        note:
+          type: string
+          nullable: true
+      required:
+        - rating
+
+    Itinerary:
+      type: object
+      properties:
+        id:
+          type: integer
+        tripId:
+          type: integer
+        content:
+          type: string
+        budgetBreakdown:
+          type: string
+          nullable: true
+        rating:
+          type: string
+          enum: [up, down]
+          nullable: true
+        ratingNote:
+          type: string
+          nullable: true
+        approvedDays:
+          type: array
+          items:
+            type: integer
+          nullable: true
+          description: Array of day indices (0-based) that the user has approved
+        generatedAt:
+          type: string
+      required:
+        - id
+        - tripId
+        - content
+        - generatedAt
+
+    StageItinerary:
+      type: object
+      properties:
+        id:
+          type: integer
+        tripId:
+          type: integer
+        stageIndex:
+          type: integer
+        stageName:
+          type: string
+        content:
+          type: string
+        status:
+          type: string
+          enum: [pending, generating, ready, approved]
+        generatedAt:
+          type: string
+          nullable: true
+        approvedAt:
+          type: string
+          nullable: true
+      required:
+        - id
+        - tripId
+        - stageIndex
+        - stageName
+        - content
+        - status
+
+    GenerateStageItineraryBody:
+      type: object
+      properties:
+        feedback:
+          type: string
+          nullable: true
+
+    ApproveDaysBody:
+      type: object
+      properties:
+        approvedDays:
+          type: array
+          items:
+            type: integer
+      required:
+        - approvedDays
+
+    TripsSummary:
+      type: object
+      properties:
+        totalTrips:
+          type: integer
+        draftCount:
+          type: integer
+        readyCount:
+          type: integer
+        generatingCount:
+          type: integer
+        recentTrips:
+          type: array
+          items:
+            $ref: "#/components/schemas/Trip"
+      required:
+        - totalTrips
+        - draftCount
+        - readyCount
+        - generatingCount
+        - recentTrips

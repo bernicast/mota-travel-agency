@@ -1,0 +1,11 @@
+{
+  "name": "@workspace/api-spec",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "codegen": "orval --config ./orval.config.ts && node -e \"const fs=require('fs'),p='../api-zod/src/generated/index.ts',c=fs.readFileSync(p,'utf8').split('\\n').filter(l=>!l.includes('api.schemas')).join('\\n');fs.writeFileSync(p,c)\" && pnpm -w run typecheck:libs"
+  },
+  "devDependencies": {
+    "orval": "^8.5.2"
+  }
+}

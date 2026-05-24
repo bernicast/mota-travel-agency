@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "79Y2YaGRT7WYr8oaGZit_"
+uri = "file://artifacts/mota-mobile/assets/images/icon.png"
+type = "image"
+title = "generated_image"
